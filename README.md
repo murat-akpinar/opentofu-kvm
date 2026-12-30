@@ -1,122 +1,151 @@
+<h1 align="center">OpenTofu-KVM</h1>
 
-# OpenTofu-KVM
+<p align="center">
+  Declarative KVM virtual machines with OpenTofu, libvirt and cloud-init.
+</p>
 
-OpenTofu-KVM, OpenTofu (Terraform alternatifi) kullanarak KVM üzerinde sanal makinelerin (VM) oluşturulmasını ve yönetimini otomatikleştiren bir repodur. Bu rehber, projeyi nasıl kuracağınızı ve kullanacağınızı açıklar.
+<p align="center">
+  <img alt="OpenTofu" src="https://img.shields.io/badge/OpenTofu-1.x-FFDA18?logo=opentofu&logoColor=black">
+  <img alt="libvirt provider" src="https://img.shields.io/badge/libvirt%20provider-0.8.3-blue">
+  <img alt="Ubuntu" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white">
+  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-green">
+</p>
 
-## Gereksinimler
+<p align="center">
+  <b>English</b> · <a href="README_TR.md">Türkçe</a>
+</p>
 
-Bu repoyu kullanmadan önce, aşağıdaki yazılımların kurulu olduğu bir KVM sunucusuna sahip olduğunuzdan emin olun:
+---
 
-### KVM ve Gerekli Araçların Kurulumu
+Describe your VMs in one map, run `tofu apply`, and get ready-to-SSH machines on your KVM host: static IP, user, SSH key, hostname, timezone and keyboard layout are all set on first boot.
+
+## Features
+
+- **One map, many VMs** – add an entry to `vms` in `variables.tf`, get another machine.
+- **Static IPs on your LAN** – VMs attach to a host bridge (`br0`), so they are reachable like any other device on the network.
+- **Thin disks** – each VM disk is a copy-on-write overlay of a single cloud image.
+- **cloud-init provisioning** – user, password, SSH key, hostname, timezone and keyboard without touching the console.
+- **Small** – about 170 lines of configuration, no modules, no wrappers.
+
+## How it works
+
+```mermaid
+flowchart LR
+    V[variables.tf<br/>vms map] --> T{{tofu apply}}
+    I[(Ubuntu cloud image)] --> B[base volume]
+    T --> B
+    B -->|copy-on-write| D[VM disk]
+    T --> C[cloud-init ISO<br/>user-data + network-config]
+    D --> VM[libvirt domain]
+    C --> VM
+    VM --- BR[br0 bridge] --- LAN((LAN))
+```
+
+| File | Purpose |
+|---|---|
+| `main.tf` | Provider, base image, per-VM disk, cloud-init disk and domain |
+| `variables.tf` | The `vms` map: one entry per virtual machine |
+| `cloud_init.cfg` | cloud-init user-data: hostname, timezone, keyboard, users, SSH |
+| `network_config.yml` | cloud-init network-config: static IP, default route, DNS |
+
+## Requirements
+
+A Linux host with hardware virtualization and [OpenTofu](https://opentofu.org/docs/intro/install/) installed.
+
+**1. KVM and libvirt** (Debian/Ubuntu)
 
 ```bash
 sudo apt update
 sudo apt install -y qemu-kvm libvirt-daemon-system libvirt-clients bridge-utils virt-manager genisoimage
-```
-
-### Kullanıcıyı Gerekli Gruplara Ekleme
-
-```bash
-sudo usermod -aG libvirt $(whoami)
-sudo usermod -aG kvm $(whoami)
-```
-
-> **Not:** Bu komutları çalıştırdıktan sonra, değişikliklerin etkili olması için oturumu kapatıp tekrar açmanız gerekir.
-
-### Libvirt Servisini Etkinleştirme ve Başlatma
-
-```bash
 sudo systemctl enable --now libvirtd
 ```
 
-### Köprü (Bridge) Ağı
+**2. Group membership**
 
-VM'ler host üzerindeki `br0` köprüsüne bağlanır (`main.tf` içindeki `network_interface { bridge = "br0" }`). Bu köprü host'ta önceden oluşturulmuş olmalıdır; kurulum için [libvirt Networking](https://wiki.libvirt.org/Networking.html) sayfasındaki "bridged networking" bölümüne bakın.
+```bash
+sudo usermod -aG libvirt,kvm $(whoami)
+```
+
+> [!NOTE]
+> Log out and back in for the group change to take effect.
+
+**3. A host bridge named `br0`**
+
+VMs are attached to `br0`. It must already exist on the host; see the "bridged networking" section of the [libvirt Networking](https://wiki.libvirt.org/Networking.html) guide.
 
 ```bash
 ip link show br0
 ```
 
-> **Not:** Kablosuz arayüzler Linux host köprüsüne eklenemez.
+> [!WARNING]
+> Wireless interfaces cannot be attached to a Linux host bridge.
 
-### Cloud İmajını İndirme
-
-`main.tf`, temel imajı `/var/lib/libvirt/images/` altında bekler:
+**4. The cloud image**
 
 ```bash
 sudo wget -P /var/lib/libvirt/images/ https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
 ```
 
----
+## Quick start
 
-## Depo Genel Bakış
+```bash
+git clone https://github.com/murat-akpinar/opentofu-kvm.git
+cd opentofu-kvm
 
-Bu repo, KVM hypervisor üzerinde sanal makineler oluşturmak ve yönetmek için gerekli dosyaları içerir. Temel bileşenler şunlardır:
+# edit variables.tf: names, IPs, SSH key, password hash
 
-- **variables.tf**: VM sayısını, IP adreslerini, disk boyutlarını ve diğer parametreleri yapılandırmak için kullanılan değişkenleri tanımlar.
-- **network_config.yml**: Cloud-init için ağ yapılandırmasını sağlar.
-- **cloud_init.cfg**: Oluşturulan sanal makinelerin kullanıcı, parola ve SSH yapılandırmalarını içerir.
+tofu init
+tofu plan
+tofu apply
+```
 
----
+When the apply finishes, each VM configures itself, reboots once, and is then reachable:
 
-## `variables.tf` Dosyasını Anlama
+```bash
+ssh murat@192.168.1.15
+```
 
-`variables.tf` dosyası, oluşturulacak sanal makineler için dinamik yapılandırma bilgilerini içerir. İşte yapının açıklaması:
+Remove everything with `tofu destroy`.
+
+## Configuration
+
+### Virtual machines
+
+Each entry in the `vms` map in `variables.tf` creates one VM:
 
 ```hcl
-variable "vms" {
-  type = map(object({
-    name         = string
-    ip_address   = string
-    disk_size_gb = number
-    memory       = number
-    vcpu         = number
-    ssh_key      = string
-    user_name    = string
-    password     = string
-  }))
-  default = {
-    "vm1" = {
-      name         = "ubuntu-vm-1"
-      ip_address   = "192.168.1.15"
-      disk_size_gb = 60
-      memory       = 4096
-      vcpu         = 4
-      ssh_key      = "ssh-rsa AAAAB3...YourKeyHere"
-      user_name    = "murat"
-      password     = "$6$random-salt$hashed-password"
-    },
-    "vm2" = {
-      name         = "ubuntu-vm-2"
-      ip_address   = "192.168.1.16"
-      disk_size_gb = 60
-      memory       = 4096
-      vcpu         = 4
-      ssh_key      = "ssh-rsa AAAAB3...YourKeyHere"
-      user_name    = "murat"
-      password     = "$6$random-salt$hashed-password"
-    }
-  }
+"vm1" = {
+  name         = "ubuntu-vm-1"
+  ip_address   = "192.168.1.15"
+  disk_size_gb = 60
+  memory       = 4096
+  vcpu         = 4
+  ssh_key      = "ssh-rsa AAAAB3...YourKeyHere"
+  user_name    = "murat"
+  password     = "$6$random-salt$hashed-password"
 }
 ```
 
-### Temel Öğeler
+| Field | Description |
+|---|---|
+| `name` | VM name and hostname. Use letters, digits and hyphens. |
+| `ip_address` | Static IPv4 address (a `/24` prefix is assumed). |
+| `disk_size_gb` | Disk size in GB. |
+| `memory` | Memory in MB. |
+| `vcpu` | Number of virtual CPUs. |
+| `ssh_key` | SSH public key, authorized for both the user and `root`. |
+| `user_name` | User to create, with passwordless `sudo`. |
+| `password` | SHA-512 password hash, used for both the user and `root`. |
 
-- **name**: Sanal makinenin adı.
-- **ip_address**: Sanal makineye atanacak statik IP adresi.
-- **disk_size_gb**: Sanal makine için ayrılacak disk boyutu (GB).
-- **memory**: Sanal makine belleği (MB).
-- **vcpu**: Sanal makine işlemci sayısı.
-- **ssh_key**: SSH public anahtar.
-- **user_name**: Kullanıcı adı.
-- **password**: Kullanıcı parolasısını `openssl passwd -6` komutu ile oluşturup ekleyebilirsiniz
+Generate a password hash with:
 
+```bash
+openssl passwd -6
+```
 
----
+### Network
 
-## `network_config.yml` Dosyasını Anlama
-
-`network_config.yml` dosyası, sanal makineler için ağ yapılandırmasını tanımlar. Örnek bir dosya aşağıda verilmiştir:
+Gateway, DNS servers and the interface name live in `network_config.yml`. The defaults assume a `192.168.1.0/24` network with the gateway at `192.168.1.1`:
 
 ```yaml
 version: 2
@@ -125,100 +154,37 @@ ethernets:
     dhcp4: no
     addresses:
       - ${ip_address}/24
-    gateway4: 192.168.1.1
+    routes:
+      - to: default
+        via: 192.168.1.1
     nameservers:
       addresses:
         - 8.8.8.8
         - 8.8.4.4
 ```
 
----
+> [!NOTE]
+> Network settings belong only in this file. cloud-init ignores network configuration placed in user-data.
 
-## `cloud_init.cfg` Dosyasını Anlama
+### Everything else
 
-`cloud_init.cfg`, sanal makineler için hostname, saat dilimi, klavye, kullanıcı ve SSH yapılandırmalarını sağlar. Ağ ayarları burada değil, `network_config.yml` içindedir (cloud-init, user-data içindeki ağ yapılandırmasını dikkate almaz). Dosyanın ana kısmı:
+| To change | Edit |
+|---|---|
+| Timezone (`Europe/Istanbul`) or keyboard layout (`tr`) | `cloud_init.cfg` |
+| Bridge name (`br0`) | `network_interface` in `main.tf` |
+| Storage pool (`default`) or base image path | `main.tf` |
+| Distribution | `main.tf` has a commented Debian block to use instead of Ubuntu |
 
-```yaml
-#cloud-config
-hostname: ${name}
-fqdn: ${name}.local
-manage_etc_hosts: localhost
-timezone: Europe/Istanbul
-keyboard:
-  layout: tr
+## Troubleshooting
 
-users:
-  - name: ${user_name}
-    sudo: ALL=(ALL) NOPASSWD:ALL
-    groups: sudo
-    home: /home/${user_name}
-    shell: /bin/bash
-    lock_passwd: false
-    passwd: ${password}
-    ssh_authorized_keys:
-      - ${ssh_key}
-  - name: root
-    ssh_authorized_keys:
-      - ${ssh_key}
-    lock_passwd: false
-    passwd: ${password}
+| Symptom | Check |
+|---|---|
+| Cannot SSH into the VM | `ssh_key` and `user_name` in `variables.tf`; the VM reboots once after first boot, give it a minute. |
+| VM has no network | Gateway, DNS and interface name in `network_config.yml`; `br0` exists and is up on the host. |
+| Password is rejected | `password` must be a SHA-512 hash (`openssl passwd -6`), not plain text. |
+| `apply` fails on the base volume | The cloud image is missing from `/var/lib/libvirt/images/`. |
+| What did cloud-init do? | Inside the VM: `cloud-init status --long` and `/var/log/cloud-init-output.log`. |
 
-ssh_pwauth: true
-disable_root: false
-```
+## License
 
----
-
-## Parola Hashleme
-
-Cloud-Init yapılandırmasında kullanılan parolaların güvenli bir şekilde hashlenmesi gerekir. Parolanızı hashlemek için aşağıdaki komutu kullanabilirsiniz:
-
-```bash
-openssl passwd -6
-```
-
-Bu komut, SHA-512 ile hashlenmiş bir parola üretir. Çıktıyı `variables.tf` dosyasındaki `password` alanına ekleyebilirsiniz.
-
----
-
-## Kullanım
-
-### Adım 1: Reponun Klonlanması
-
-```bash
-git clone https://github.com/murat-akpinar/opentofu-kvm.git
-cd opentofu-kvm
-```
-
-### Adım 2: Değişkenlerin Yapılandırılması
-
-`variables.tf` dosyasını düzenleyerek VM sayısını, IP adreslerini, disk boyutlarını, bellek ve CPU gibi parametreleri tanımlayın.
-
-### Adım 3: OpenTofu Yapılandırmasını Başlatma ve Uygulama
-
-```bash
-tofu init
-tofu plan
-tofu apply
-```
-
-> **Not:** KVM sunucunuzun belirtilen VM sayısını destekleyecek yeterli kaynağa sahip olduğundan emin olun.
-
----
-
-## Örnek Çalışma Akışı
-
-1. **KVM Kurulumu**: Gerekli yazılımları yükleyin ve libvirt servisini etkinleştirin.
-2. **Konfigürasyon**: `variables.tf`, `cloud_init.cfg`, ve `network_config.yml` dosyalarını ihtiyacınıza göre düzenleyin.
-3. **OpenTofu Çalıştırma**: OpenTofu ile VM'leri oluşturun.
-4. **Doğrulama**: VM'lerin yapılandırılan ağ ve kullanıcı ayarlarıyla çalışır durumda olduğunu kontrol edin.
-
----
-
-## Sorun Giderme
-
-- **SSH Erişim Sorunları**: `ssh_key` veya `user_name` ayarlarını kontrol edin.
-- **Ağ Sorunları**: `network_config.yml` dosyasındaki ağ geçidi ve DNS ayarlarını doğrulayın.
-- **Parola Sorunları**: `password` alanının SHA-512 formatında hashlenmiş olduğundan emin olun.
-
-Bu rehber ile OpenTofu-KVM kullanarak sanal makinelerinizi kolayca oluşturabilir ve yönetebilirsiniz. 😊
+[GPL-3.0](LICENSE)
