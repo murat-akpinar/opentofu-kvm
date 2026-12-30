@@ -29,6 +29,24 @@ sudo usermod -aG kvm $(whoami)
 sudo systemctl enable --now libvirtd
 ```
 
+### Köprü (Bridge) Ağı
+
+VM'ler host üzerindeki `br0` köprüsüne bağlanır (`main.tf` içindeki `network_interface { bridge = "br0" }`). Bu köprü host'ta önceden oluşturulmuş olmalıdır; kurulum için [libvirt Networking](https://wiki.libvirt.org/Networking.html) sayfasındaki "bridged networking" bölümüne bakın.
+
+```bash
+ip link show br0
+```
+
+> **Not:** Kablosuz arayüzler Linux host köprüsüne eklenemez.
+
+### Cloud İmajını İndirme
+
+`main.tf`, temel imajı `/var/lib/libvirt/images/` altında bekler:
+
+```bash
+sudo wget -P /var/lib/libvirt/images/ https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+```
+
 ---
 
 ## Depo Genel Bakış
@@ -59,7 +77,7 @@ variable "vms" {
   }))
   default = {
     "vm1" = {
-      name         = "ubuntu_vm_1"
+      name         = "ubuntu-vm-1"
       ip_address   = "192.168.1.15"
       disk_size_gb = 60
       memory       = 4096
@@ -69,7 +87,7 @@ variable "vms" {
       password     = "$6$random-salt$hashed-password"
     },
     "vm2" = {
-      name         = "ubuntu_vm_2"
+      name         = "ubuntu-vm-2"
       ip_address   = "192.168.1.16"
       disk_size_gb = 60
       memory       = 4096
@@ -118,12 +136,16 @@ ethernets:
 
 ## `cloud_init.cfg` Dosyasını Anlama
 
-`cloud_init.cfg`, sanal makineler için kullanıcı ve SSH yapılandırmalarını sağlar. Örnek bir dosya aşağıda verilmiştir:
+`cloud_init.cfg`, sanal makineler için hostname, saat dilimi, klavye, kullanıcı ve SSH yapılandırmalarını sağlar. Ağ ayarları burada değil, `network_config.yml` içindedir (cloud-init, user-data içindeki ağ yapılandırmasını dikkate almaz). Dosyanın ana kısmı:
 
 ```yaml
 #cloud-config
-preserve_hostname: true
 hostname: ${name}
+fqdn: ${name}.local
+manage_etc_hosts: localhost
+timezone: Europe/Istanbul
+keyboard:
+  layout: tr
 
 users:
   - name: ${user_name}
@@ -143,19 +165,6 @@ users:
 
 ssh_pwauth: true
 disable_root: false
-
-network:
-  version: 2
-  ethernets:
-    ens3:
-      dhcp4: false
-      addresses:
-        - ${ip_address}/24
-      gateway4: 192.168.1.1
-      nameservers:
-        addresses:
-          - 8.8.8.8
-          - 8.8.4.4
 ```
 
 ---
@@ -188,8 +197,9 @@ cd opentofu-kvm
 ### Adım 3: OpenTofu Yapılandırmasını Başlatma ve Uygulama
 
 ```bash
-opentofu init
-opentofu apply
+tofu init
+tofu plan
+tofu apply
 ```
 
 > **Not:** KVM sunucunuzun belirtilen VM sayısını destekleyecek yeterli kaynağa sahip olduğundan emin olun.
