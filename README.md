@@ -1,21 +1,15 @@
-<h1 align="center">OpenTofu-KVM</h1>
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-1e1e2e?style=flat-square&labelColor=1e1e2e&color=cba6f7)](LICENSE)
+[![OpenTofu](https://img.shields.io/badge/OpenTofu-1.x-1e1e2e?style=flat-square&labelColor=1e1e2e&color=f9e2af&logo=opentofu&logoColor=fff)](https://opentofu.org)
+[![libvirt provider](https://img.shields.io/badge/libvirt%20provider-0.8.3-1e1e2e?style=flat-square&labelColor=1e1e2e&color=a6e3a1)](https://github.com/dmacvicar/terraform-provider-libvirt)
+[![cloud-init](https://img.shields.io/badge/cloud--init-user--data-1e1e2e?style=flat-square&labelColor=1e1e2e&color=89b4fa)](https://docs.cloud-init.io)
+[![KVM](https://img.shields.io/badge/KVM-libvirt-1e1e2e?style=flat-square&labelColor=1e1e2e&color=f38ba8&logo=linux&logoColor=fff)](https://libvirt.org)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-24.04-1e1e2e?style=flat-square&labelColor=1e1e2e&color=E95420&logo=ubuntu&logoColor=fff)](https://cloud-images.ubuntu.com/noble/current/)
 
-<p align="center">
-  Declarative KVM virtual machines with OpenTofu, libvirt and cloud-init.
-</p>
+[🇬🇧 English](README.md) | [🇹🇷 Türkçe](README_TR.md)
 
-<p align="center">
-  <img alt="OpenTofu" src="https://img.shields.io/badge/OpenTofu-1.x-FFDA18?logo=opentofu&logoColor=black">
-  <img alt="libvirt provider" src="https://img.shields.io/badge/libvirt%20provider-0.8.3-blue">
-  <img alt="Ubuntu" src="https://img.shields.io/badge/Ubuntu-24.04-E95420?logo=ubuntu&logoColor=white">
-  <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0-green">
-</p>
+# OpenTofu-KVM
 
-<p align="center">
-  <b>English</b> · <a href="README_TR.md">Türkçe</a>
-</p>
-
----
+Declarative KVM virtual machines with OpenTofu, libvirt and cloud-init.
 
 Describe your VMs in one map, run `tofu apply`, and get ready-to-SSH machines on your KVM host: static IP, user, SSH key, hostname, timezone and keyboard layout are all set on first boot.
 
